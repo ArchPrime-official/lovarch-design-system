@@ -7,10 +7,11 @@
  */
 export { LovaAnimated, posterFor, toPlayerEvent, usePrefersReducedMotion, type LovaAnimatedProps } from "./LovaAnimated";
 export {
-  bodyLayout, createLovaClipRenderer, FACE_STILL, faceLayout, LOVA_FACE_CROP, LOVA_FORM_INSTRUMENT, LOVA_FORM_SCREEN, LovaClipView, mascotEvent,
+  bodyLayout, createLovaClipRenderer, FACE_STILL, faceLayout, faceManifest, LOVA_BODY_MASK, LOVA_FACE_CROP, LOVA_FACE_MASK,
+  LOVA_FORM_INSTRUMENT, LOVA_FORM_SCREEN, LOVA_GLASS_CLIPS, LovaClipView, mascotEvent,
   type LovaClipRendererOptions,
 } from "./renderer";
-export { LovaVideoController, sameUrl, type LovaControllerOptions, type VideoLike } from "./controlador";
+export { LovaVideoController, sameUrl, SWAP_FALLBACK_MS, WARMUP_S, type LovaControllerOptions, type VideoLike } from "./controlador";
 export { clipUrl, prefersHevcAlpha, sizeFor, videoKind, type LovaClipKind, type LovaClipSize, type NavigatorLike } from "./formato";
 export {
   advance, blinkAfter, BLINK_MAX_S, BLINK_MIN_S, chooseIdle, dispatch, eventFromServerState, firstBlinkGap, hasClip,
