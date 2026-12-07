@@ -7,6 +7,13 @@
  * lá. O vídeo que saiu só recebe o clipe seguinte DEPOIS de escondido: carregar nele antes apagava o quadro que ainda
  * estava visível (o «pisca» medido no staging em 30/10/2026: vídeo visível com readyState 0 na troca). Pelo mesmo
  * motivo, um evento no meio da troca só replaneja; o carregamento espera a troca terminar.
+ *
+ * A troca sem parada (v0.8.7): um vídeo leva 3–4 quadros entre o `play()` e o 1º quadro na tela, e esperar o `ended`
+ * para dar o `play()` deixava o Lova PARADO 83–167 ms a cada clipe (contra 33 ms entre quadros) — no repouso, a cada
+ * 3 s: era o «travando» da página inicial (medido no Chromium em 07/12/2026). Agora, `WARMUP_S` antes do fim, o de
+ * trás toca escondido até apresentar um quadro e pausa (o decodificador fica pronto); a troca acontece no ÚLTIMO
+ * quadro do clipe da frente, sem cortar nada dele. Medido: 33–50 ms em todas as trocas. Sem
+ * `requestVideoFrameCallback` continua como antes (troca no `ended`).
  */
 import {
   advance, dispatch, setScreen, startPlayer,
@@ -26,11 +33,17 @@ export interface VideoLike {
   /** 0–4 (HTMLMediaElement); ≥ 2 = há um quadro para mostrar. */
   readonly readyState?: number;
   /** Chama `cb` quando um quadro novo deste vídeo é apresentado (Chrome, Safari 15.4+, Firefox 132+). */
-  requestVideoFrameCallback?: (cb: () => void) => number;
+  requestVideoFrameCallback?: (cb: (now?: number, meta?: { mediaTime: number }) => void) => number;
 }
 
 /** Sem `requestVideoFrameCallback` apresentado em tanto tempo, troca mesmo assim (aba sem pintura, navegador antigo). */
 export const SWAP_FALLBACK_MS = 150;
+
+/**
+ * Quanto antes do fim do clipe da frente o de trás começa a tocar, escondido, até mostrar um quadro (e pausa). Medido em
+ * 07/12/2026: 0,25 s deixa todas as trocas em 33–50 ms; menos que isso sobram trocas de 67 ms.
+ */
+export const WARMUP_S = 0.25;
 
 export interface LovaControllerOptions {
   a: VideoLike;
@@ -57,6 +70,8 @@ export class LovaVideoController {
   private destroyed = false;
   /** O vídeo que entrou e ainda não apareceu (o que saiu continua visível até lá). */
   private entrando: VideoLike | null = null;
+  /** O de trás que já foi aquecido para a próxima troca (tocou escondido até um quadro e pausou). */
+  private aquecido: VideoLike | null = null;
   private readonly handlers: Array<[VideoLike, string, () => void]> = [];
 
   constructor(private readonly o: LovaControllerOptions) {
@@ -68,7 +83,45 @@ export class LovaVideoController {
     for (const v of [o.a, o.b]) {
       this.on(v, "ended", () => { if (v === this.front) this.next(); });
       this.on(v, "error", () => { if (!this.destroyed) o.onError?.(); });
+      this.vigiaFim(v);
     }
+  }
+
+  /** Duração do clipe (s), pelo manifesto. */
+  private duracao(clip: string): number {
+    const c = this.o.manifest.clips[clip];
+    return c ? c.frames / (this.o.manifest.fps || 30) : Infinity;
+  }
+
+  /**
+   * A cada quadro apresentado pela frente: perto do fim aquece o de trás, e no último quadro faz a troca (sem esperar o
+   * `ended`, que chega depois de o último quadro já estar na tela há um tempo).
+   */
+  private vigiaFim(v: VideoLike): void {
+    if (typeof v.requestVideoFrameCallback !== "function") return;
+    const cb = (_now?: number, meta?: { mediaTime: number }) => {
+      if (this.destroyed) return;
+      if (meta && v === this.front && !this.entrando && !this.paused) {
+        const falta = this.duracao(this.state.current) - meta.mediaTime;
+        if (falta <= WARMUP_S && this.aquecido !== this.back) this.aquece(this.back);
+        if (falta <= 1.5 / (this.o.manifest.fps || 30)) this.next();
+      }
+      v.requestVideoFrameCallback!(cb);
+    };
+    v.requestVideoFrameCallback(cb);
+  }
+
+  /** O de trás toca escondido até apresentar um quadro e pausa: o decodificador fica pronto para a troca. */
+  private aquece(v: VideoLike): void {
+    this.aquecido = v;
+    const para = () => { if (!this.destroyed && v !== this.front) v.pause(); };
+    const tocando = () => {
+      v.removeEventListener("playing", tocando);
+      if (typeof v.requestVideoFrameCallback === "function") v.requestVideoFrameCallback(para);
+      else para();
+    };
+    v.addEventListener("playing", tocando);
+    this.toca(v);
   }
 
   private on(v: VideoLike, type: string, fn: () => void) {
@@ -187,6 +240,7 @@ export class LovaVideoController {
   private carrega(v: VideoLike, clip: string, preload: string) {
     const url = this.o.urlFor(clip);
     if (sameUrl(v.src, url)) return;
+    if (v === this.aquecido) this.aquecido = null; // clipe novo: precisa aquecer de novo
     v.preload = preload;
     v.src = url;
     v.load();

@@ -8,7 +8,10 @@
  *   maior que ele (pulo, braços para cima, as formas) e transborda a caixa para cima e para os lados, sem cortar —
  *   e sem pegar clique (`pointer-events-none`): quem recebe o toque é a caixa de quem usa.
  * - `variant="face"`: o rostinho (boina, rosto e a pinta) recortado do clipe pequeno — pisca e respira também.
- *   O rostinho é sempre o Lova (as formas por tela são do corpo).
+ *   O rostinho é sempre o Lova (as formas por tela são do corpo) e sempre SÓLIDO: o pensando de vidro, nesse tamanho,
+ *   vira uma mancha (07/12/2026) — no rostinho, pensando é o Lova vivo (respira e pisca). O recorte deixa folga em
+ *   volta da boina e o corpo some suave embaixo, em vez de um corte reto.
+ * - O corpo tem a sombra do chão esfumada antes da borda direita do quadro: o render a corta reto ali.
  * - `animated={false}` no corpo → o pôster parado do estado.
  * - O rostinho em repouso (`idle`/`listening`) é o PÔSTER parado (a mesma arte dos clipes): cada resposta do chat tem um,
  *   e uma conversa longa teria dezenas de vídeos tocando. Os rostinhos «vivos» (pensando, entregou, erro, trabalhando,
@@ -53,8 +56,49 @@ export function mascotEvent(state: LovaState): LovaPlayerEvent {
 }
 
 const QUADRO_PADRAO: LovaFrame = { top: 0.2006, feet: 0.8685, left: 0.2401, right: 0.7601, cx: 0.5001 };
-/** O rostinho no quadro: um quadrado centrado entre a boina e a pinta. */
-export const LOVA_FACE_CROP = { cx: 0.5, cy: 0.425, side: 0.48 };
+/**
+ * O rostinho no quadro: um quadrado com a boina inteira e folga dos lados (medido nos clipes v3: boina a partir de
+ * 0,195 do alto, cabeça entre 0,267 e 0,731). O 0,48 de antes encostava a boina no alto e cortava os lados.
+ */
+export const LOVA_FACE_CROP = { cx: 0.5, cy: 0.445, side: 0.56 };
+
+/** O corpo do rostinho some suave nos últimos 30% de baixo da caixa (em vez de um corte reto). */
+export const LOVA_FACE_MASK: CSSProperties = {
+  maskImage: "linear-gradient(to bottom, #000 70%, transparent 100%)",
+  WebkitMaskImage: "linear-gradient(to bottom, #000 70%, transparent 100%)",
+};
+
+/**
+ * A sombra do chão vai até a borda direita do quadro e o render a corta reto ali. Na faixa de baixo do quadro (abaixo
+ * de 68%) ela some suave entre 89% e 99,5% da largura; nada do Lova passa de 88% nessa faixa (medido em todos os
+ * clipes v3: o escalímetro e o pulo do «entregou» chegam a 0,878), então só a sombra é tocada.
+ */
+const MASCARA_SOMBRA = "linear-gradient(#000, #000), linear-gradient(to right, #000 89%, transparent 99.5%)";
+export const LOVA_BODY_MASK: CSSProperties = {
+  maskImage: MASCARA_SOMBRA,
+  WebkitMaskImage: MASCARA_SOMBRA,
+  maskSize: "100% 68%, 100% 32.5%",
+  WebkitMaskSize: "100% 68%, 100% 32.5%",
+  maskPosition: "0 0, 0 100%",
+  WebkitMaskPosition: "0 0, 0 100%",
+  maskRepeat: "no-repeat",
+  WebkitMaskRepeat: "no-repeat",
+};
+
+/** Os clipes de vidro (pensando): fora do rostinho. */
+export const LOVA_GLASS_CLIPS = ["pensando", "pensando-entra", "pensando-sai"];
+const SEM_VIDRO = new WeakMap<LovaManifest, LovaManifest>();
+/** O manifesto do rostinho: o mesmo, sem os clipes de vidro (mesmo objeto a cada render, para não recriar o player). */
+export function faceManifest(m: LovaManifest): LovaManifest {
+  let f = SEM_VIDRO.get(m);
+  if (!f) {
+    const clips = { ...m.clips };
+    for (const n of LOVA_GLASS_CLIPS) delete clips[n];
+    f = { ...m, clips };
+    SEM_VIDRO.set(m, f);
+  }
+  return f;
+}
 
 /**
  * Tamanho e posição do quadro do clipe para o Lova ocupar a ALTURA da caixa, pés no fundo — em % da caixa, para seguir
@@ -69,6 +113,7 @@ export function bodyLayout(frame: LovaFrame | null | undefined, altura: number):
     style: {
       position: "absolute", height: pct(k), width: "auto", aspectRatio: "1 / 1",
       top: pct(1 - f.feet * k), left: "50%", transform: `translateX(${pct(-f.cx)})`,
+      ...LOVA_BODY_MASK,
     },
   };
 }
@@ -90,12 +135,14 @@ export function LovaClipView({ manifest, baseUrl, state, form, variant, size, an
   const ev = mascotEvent(state);
   const inst = ev === "working" && !face ? LOVA_FORM_INSTRUMENT[form] : null;
   const view = (
-    <LovaAnimated manifest={manifest} baseUrl={baseUrl} size={side} screen={face ? "home" : LOVA_FORM_SCREEN[form]}
+    <LovaAnimated manifest={face ? faceManifest(manifest) : manifest} baseUrl={baseUrl} size={side} screen={face ? "home" : LOVA_FORM_SCREEN[form]}
       state={ev} instrument={inst} still={face ? FACE_STILL.includes(state) : !animated} style={style}
       className="pointer-events-none" />
   );
   // o rostinho recorta (caixa própria, relativa); o corpo pode transbordar a caixa (pulo, braços, formas)
-  return face ? <span className="relative block overflow-hidden" style={{ width: size, height: size }}>{view}</span> : view;
+  return face
+    ? <span className="relative block overflow-hidden" style={{ width: size, height: size, ...LOVA_FACE_MASK }}>{view}</span>
+    : view;
 }
 
 export function createLovaClipRenderer(o: LovaClipRendererOptions): LovaRenderer {

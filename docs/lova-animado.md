@@ -35,7 +35,13 @@ Regras da máquina (`maquina.ts`, pura e testada):
   muda o plano; o corte espera ≤ 3 s), e o corte nunca pula;
 - o que não tem clipe no manifesto cai no Lova normal (nunca quebra);
 - `prefers-reduced-motion` → o pôster parado do estado; aba oculta → pausa; só o **próximo** clipe provável é
-  pré-carregado (dois `<video>` empilhados: o de trás já carregado; troca quando ele começa a tocar).
+  pré-carregado (dois `<video>` empilhados: o de trás já carregado; troca quando ele começa a tocar);
+- troca sem parada (v0.8.7): `WARMUP_S` (0,25 s) antes do fim, o de trás toca escondido até apresentar um quadro e
+  pausa; a troca é no ÚLTIMO quadro do clipe da frente. Esperando o `ended` para dar o `play()`, o Lova ficava parado
+  83–167 ms a cada clipe (a cada 3 s no repouso); assim, 33–50 ms, o mesmo ritmo de dentro do vídeo;
+- o rostinho (`variant="face"`) é sempre sólido: sem os clipes de vidro (`faceManifest`), o pensando é o Lova vivo.
+  O recorte (`LOVA_FACE_CROP`) deixa a boina inteira, e o corpo some suave embaixo (`LOVA_FACE_MASK`);
+- o corpo esfuma a sombra do chão antes da borda direita do quadro (`LOVA_BODY_MASK`), onde o render a corta reto.
 
 ## Formatos e arquivos
 

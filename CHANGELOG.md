@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.7 — 2026-12-07
+
+### Fixed
+- Lova animado: a **trava** a cada troca de clipe. Esperando o `ended` para dar o `play()` do próximo, o Lova ficava parado 83–167 ms em cada troca (contra 33 ms entre quadros), e no repouso a troca é a cada 3 s: era o «travando» da página inicial. Agora, `WARMUP_S` (0,25 s) antes do fim, o vídeo de trás toca escondido até apresentar um quadro e pausa, e a troca acontece no último quadro do clipe da frente, sem cortar nada dele. Medido no Chromium com os clipes v3: 33–50 ms em todas as trocas. Sem `requestVideoFrameCallback`, continua trocando no `ended`.
+- Lova animado: a **sombra do chão** saía cortada reto na borda direita do quadro (o render a corta ali). O corpo ganhou uma máscara (`LOVA_BODY_MASK`) que a esfuma entre 89% e 99,5% da largura, só na faixa de baixo; nada do Lova passa de 88% nessa faixa.
+- Lova animado: o **rostinho** (`LovaAvatar`, o chip «Peça ao Lova») encostava a boina no alto e cortava os lados, com o corpo cortado reto embaixo. O recorte (`LOVA_FACE_CROP`) passou de 0,48 para 0,56 do quadro, com a boina inteira, e o corpo some suave nos 30% de baixo (`LOVA_FACE_MASK`). No pensando, o rostinho tocava o Lova de vidro, que nesse tamanho vira uma mancha: agora o rostinho nunca usa os clipes de vidro (`faceManifest`) e, pensando, é o Lova sólido vivo (respira e pisca).
+
 ## v0.8.6 — 2026-10-30
 
 ### Fixed
