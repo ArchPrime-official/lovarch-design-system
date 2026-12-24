@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.8 — 2026-12-24
+
+### Fixed
+- Lova animado: **um quadro sem Lova em quase toda troca de clipe** (27 de 28 trocas, medido no Chromium pela gravação do compositor). O vídeo que saía era escondido na mesma pintura em que o que entrava passava de `opacity: 0` a `1`, e este ainda não tinha camada pintada. Agora o que entra fica por cima e o que saiu só some `HIDE_AFTER_FRAMES` (3) pinturas depois; até lá nada é carregado nele. Aba oculta: pelo prazo `SWAP_FALLBACK_MS`. Medido depois: 0 de 29.
+- A v0.8.7 está reservada para o PR #25 (troca sem parada, sombra e rostinho), que ainda espera decisão; esta versão não a inclui.
+
 ## v0.8.6 — 2026-10-30
 
 ### Fixed

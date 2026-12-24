@@ -32,6 +32,18 @@ export interface VideoLike {
 /** Sem `requestVideoFrameCallback` apresentado em tanto tempo, troca mesmo assim (aba sem pintura, navegador antigo). */
 export const SWAP_FALLBACK_MS = 150;
 
+/** Pinturas em que os dois vídeos ficam visíveis na troca (as emendas são a mesma pose: não se percebe). */
+export const HIDE_AFTER_FRAMES = 3;
+
+/** `fn` depois de `n` pinturas; na aba oculta (sem `requestAnimationFrame`), pelo prazo. Roda uma vez só. */
+export function depoisDePintar(n: number, fn: () => void): void {
+  let feito = false;
+  const uma = () => { if (!feito) { feito = true; clearTimeout(prazo); fn(); } };
+  const prazo = setTimeout(uma, SWAP_FALLBACK_MS);
+  const passo = (falta: number) => { if (falta <= 0) uma(); else if (!feito) requestAnimationFrame(() => passo(falta - 1)); };
+  if (typeof requestAnimationFrame === "function") passo(n);
+}
+
 export interface LovaControllerOptions {
   a: VideoLike;
   b: VideoLike;
@@ -145,10 +157,11 @@ export class LovaVideoController {
     this.entrando = entra;
     const troca = () => {
       if (this.destroyed || this.front !== entra) return;
-      this.entrando = null;
-      this.mostra(entra, sai);
-      // só agora, com o que saiu escondido, ele recebe o clipe seguinte
-      this.carrega(sai, this.pending.current, "auto");
+      this.mostra(entra, sai, () => {
+        this.entrando = null;
+        // só agora, com o que saiu escondido, ele recebe o clipe seguinte
+        this.carrega(sai, this.pending.current, "auto");
+      });
     };
     this.o.onClip?.(this.state.current, this.state);
     this.pending = advance(this.state, this.rnd);
@@ -173,10 +186,20 @@ export class LovaVideoController {
     v.addEventListener("playing", tocando);
   }
 
-  private mostra(frente: VideoLike, tras: VideoLike) {
-    frente.style.opacity = "1";
+  /**
+   * O que entra aparece por cima; o que saiu só some `HIDE_AFTER_FRAMES` pinturas depois. Esconder os dois na mesma pintura
+   * deixava UM QUADRO SEM LOVA em quase toda troca (27 de 28, medido no Chromium em 24/12/2026): o vídeo que estava em
+   * opacity 0 ainda não tinha camada pintada.
+   */
+  private mostra(frente: VideoLike, tras: VideoLike, depois?: () => void) {
+    tras.style.zIndex = "0";
     frente.style.zIndex = "1";
-    this.esconde(tras);
+    frente.style.opacity = "1";
+    depoisDePintar(HIDE_AFTER_FRAMES, () => {
+      if (this.destroyed || this.front !== frente) return;
+      this.esconde(tras);
+      depois?.();
+    });
   }
 
   private esconde(v: VideoLike) {
